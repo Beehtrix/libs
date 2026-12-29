@@ -352,6 +352,27 @@ export class AiJob<
         input.session
       );
     } catch (err) {
+      // Which signal fired decides the classification, not the SDK's wording:
+      // OpenAI and Anthropic throw `APIUserAbortError` ("Request was aborted.")
+      // for both a caller abort and our timeout, Gemini throws a DOMException,
+      // and raw fetch throws the abort reason. Read the signals here, where
+      // both are visible, so every SDK gets the same answer.
+      if (context.signal.aborted) {
+        throw new AbortSignalJobError(
+          withJobErrorDiagnostics(
+            `Provider call aborted for ${input.taskType} (${input.aiProvider})`,
+            err
+          )
+        );
+      }
+      if (localController.signal.aborted) {
+        throw new RetryableJobError(
+          withJobErrorDiagnostics(
+            `Provider call timed out after ${timeoutMs} ms for ${input.taskType} (${input.aiProvider})`,
+            err
+          )
+        );
+      }
       throw classifyProviderError(err, input.taskType, input.aiProvider);
     } finally {
       clearTimeout(timeoutHandle);
